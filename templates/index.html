@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Emotion Tutor — Real-Time AI</title>
+    <style>
+        /* --- FUTURISTIC NEON GREEN CSS STYLES --- */
+        :root {
+            --neon-green: #00ff41;
+            --dark-background: #000;
+        }
+
+        body {
+            background-color: var(--dark-background);
+            color: var(--neon-green);
+            font-family: 'Arial', sans-serif;
+            text-align: center;
+            padding: 20px;
+            margin: 0;
+            user-select: none;
+        }
+        h1 {
+            text-shadow: 0 0 5px var(--neon-green), 0 0 10px var(--neon-green);
+        }
+
+        .container {
+            max-width: 900px;
+            margin: 0 auto;
+        }
+        .video-container {
+            position: relative;
+            width: 640px;
+            height: 480px;
+            margin: 20px auto;
+            border: 2px solid var(--neon-green);
+            box-shadow: 0 0 15px var(--neon-green);
+            overflow: hidden; 
+            border-radius: 5px;
+        }
+        #webcam-stream {
+            width: 100%;
+            height: 100%;
+            object-fit: cover;
+            display: none;
+            /* Flip the video horizontally to act as a mirror */
+            transform: scaleX(-1);
+        }
+        
+        /* Emotion Output Overlay */
+        .emotion-display-box {
+            position: absolute;
+            bottom: 10px;
+            left: 50%;
+            transform: translateX(-50%);
+            padding: 8px 18px;
+            background-color: rgba(0, 0, 0, 0.8);
+            border: 1px solid var(--neon-green);
+            box-shadow: 0 0 10px var(--neon-green);
+            font-size: 1.8em;
+            color: #fff; 
+            border-radius: 5px;
+            text-shadow: 0 0 5px var(--neon-green);
+            z-index: 10;
+        }
+
+        /* Toggle Button */
+        .controls {
+            margin-top: 30px;
+        }
+        .btn {
+            background-color: transparent;
+            color: var(--neon-green);
+            border: 2px solid var(--neon-green);
+            padding: 12px 25px;
+            margin: 0 10px;
+            cursor: pointer;
+            text-transform: uppercase;
+            font-weight: bold;
+            box-shadow: 0 0 10px var(--neon-green);
+            transition: all 0.3s ease;
+            border-radius: 5px;
+        }
+        .btn:hover:not(:disabled) {
+            background-color: var(--neon-green);
+            color: var(--dark-background);
+            box-shadow: 0 0 20px var(--neon-green);
+        }
+        .btn:disabled {
+            opacity: 0.5;
+            cursor: wait;
+        }
+
+        /* Session Summary Box */
+        .session-summary-box {
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            width: 90%;
+            max-width: 450px;
+            background-color: #1a1a1a;
+            border: 3px solid var(--neon-green);
+            box-shadow: 0 0 25px var(--neon-green);
+            padding: 30px;
+            z-index: 1000;
+            text-align: left;
+            border-radius: 10px;
+            animation: fadeIn 0.5s;
+        }
+        .session-summary-box h2 {
+            text-align: center;
+            color: var(--neon-green);
+            text-shadow: 0 0 5px var(--neon-green);
+            margin-bottom: 20px;
+        }
+        #summary-list {
+            list-style: none;
+            padding: 0;
+            font-size: 1.1em;
+        }
+        #summary-list li {
+            padding: 10px 0;
+            border-bottom: 1px dashed #004d1a;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+        }
+        #summary-list li:last-child {
+            border-bottom: none;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <h1>Emotion Tutor — Real-Time AI</h1>
+
+        <div class="video-container">
+            <video id="webcam-stream" autoplay playsinline></video>
+            <canvas id="frame-canvas" style="display: none;"></canvas>
+            
+            <div id="emotion-output" class="emotion-display-box">Awaiting Camera Start...</div>
+        </div>
+
+        <div class="controls">
+            <button class="btn" id="toggle-camera-btn" onclick="toggleCamera()">Start Camera</button>
+        </div>
+    </div>
+    
+    <div id="session-summary" class="session-summary-box" style="display: none;">
+        <h2>Session Summary Report</h2>
+        <ul id="summary-list">
+            </ul>
+        <button class="btn close-btn" onclick="hideSummary()">Close Report</button>
+    </div>
+
+    <script>
+        const videoElement = document.getElementById('webcam-stream');
+        const canvasElement = document.getElementById('frame-canvas');
+        const context = canvasElement.getContext('2d');
+        const emotionOutput = document.getElementById('emotion-output');
+        const toggleButton = document.getElementById('toggle-camera-btn');
+
+        let streamInterval = null;
+        let isCameraActive = false; 
+        const FRAME_RATE_MS = 150; 
+        
+        // --- Voice Feedback State (SpeechSynthesis API) ---
+        let lastSpokenEmotion = null; 
+        const synth = window.speechSynthesis;
+        const utterance = new SpeechSynthesisUtterance();
+        utterance.rate = 1.2; // Speed up the speech slightly
+        
+        // --- Voice Feedback Function ---
+
+        function speakEmotion(emotion) {
+            // 1. Check if the emotion has changed and if the API is available
+            if (emotion === lastSpokenEmotion || !synth) {
+                return;
+            }
+
+            // 2. Stop any current speech
+            if (synth.speaking) {
+                synth.cancel();
+            }
+            lastSpokenEmotion = emotion;
+
+            // 3. Clean the emotion string for better speaking (remove emojis)
+            let speechText = emotion.split(' ')[0].replace(/[^\w\s]/g, '');
+
+            // 4. Set the text and speak
+            utterance.text = `Current emotion is ${speechText}.`;
+            synth.speak(utterance);
+        }
+        
+        // --- Button Toggle and State Management ---
+        function setButtonState(isActive, isLoading = false) {
+            isCameraActive = isActive;
+            
+            if (isLoading) {
+                toggleButton.innerText = "Initializing...";
+                toggleButton.disabled = true;
+                return;
+            }
+
+            toggleButton.disabled = false;
+            if (isActive) {
+                toggleButton.innerText = "Stop Camera";
+            } else {
+                toggleButton.innerText = "Start Camera";
+                lastSpokenEmotion = null; // Reset spoken state on stop
+            }
+        }
+
+        function toggleCamera() {
+            if (isCameraActive) {
+                stopCamera();
+            } else {
+                startCamera();
+            }
+        }
+
+        // --- Camera Control Functions ---
+
+        function startCamera() {
+            hideSummary();
+            setButtonState(false, true);
+
+            if (navigator.mediaDevices.getUserMedia) {
+                navigator.mediaDevices.getUserMedia({ video: true })
+                    .then(function (stream) {
+                        // 1. Start session on the server
+                        fetch('/start_session', { method: 'POST' })
+                            .then(() => {
+                                // 2. Display video stream
+                                videoElement.srcObject = stream;
+                                videoElement.style.display = 'block';
+                                emotionOutput.innerText = "Camera Active. Detecting...";
+                                
+                                videoElement.onloadedmetadata = () => {
+                                    // 3. Set canvas size and start interval timer
+                                    canvasElement.width = videoElement.videoWidth;
+                                    canvasElement.height = videoElement.videoHeight;
+                                    streamInterval = setInterval(sendFrameToServer, FRAME_RATE_MS);
+                                    setButtonState(true);
+                                };
+                            })
+                            .catch(error => {
+                                console.error("Error starting session on server:", error);
+                                stopMediaTracks(stream);
+                                setButtonState(false);
+                                emotionOutput.innerText = "Error: Server connection failed.";
+                            });
+                    })
+                    .catch(function (error) {
+                        console.error("Error accessing the webcam: ", error);
+                        emotionOutput.innerText = "Error: Could not access webcam. Check permissions.";
+                        setButtonState(false);
+                    });
+            } else {
+                emotionOutput.innerText = "Error: Your browser doesn't support webcam access.";
+                setButtonState(false);
+            }
+        }
+
+        function stopMediaTracks(stream) {
+            if (stream) {
+                const tracks = stream.getTracks();
+                tracks.forEach(track => track.stop());
+                videoElement.srcObject = null;
+            }
+        }
+
+        function stopCamera() {
+            if (streamInterval) {
+                clearInterval(streamInterval);
+                streamInterval = null;
+            }
+            
+            stopMediaTracks(videoElement.srcObject);
+            
+            // End session on the server and fetch summary
+            fetch('/stop_session')
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'ok' && data.summary) {
+                        displaySummary(data.summary);
+                    }
+                })
+                .catch(error => {
+                    console.error('Error fetching session summary:', error);
+                });
+            
+            videoElement.style.display = 'none';
+            emotionOutput.innerText = "Camera Stopped. Session Ended.";
+            setButtonState(false);
+            
+            if (synth.speaking) {
+                synth.cancel(); // Stop any pending speech
+            }
+        }
+
+        // --- Frame Processing Function ---
+        
+        function sendFrameToServer() {
+            if (videoElement.readyState === videoElement.HAVE_ENOUGH_DATA) {
+                
+                // 1. Draw video frame to hidden canvas
+                context.drawImage(videoElement, 0, 0, canvasElement.width, canvasElement.height);
+                
+                // 2. Convert canvas to base64 JPEG string
+                const imageDataURL = canvasElement.toDataURL('image/jpeg', 0.7);
+                const base64Image = imageDataURL.split(',')[1];
+
+                // 3. Send to Flask server for processing
+                fetch('/process_frame', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ image: base64Image })
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        const emotionText = `${data.emotion} (${data.confidence}%)`;
+                        emotionOutput.innerText = emotionText;
+                        
+                        // Speak the stable emotion (this is the key feature)
+                        speakEmotion(data.emotion);
+                        
+                    } else if (data.status === 'no_face') {
+                        emotionOutput.innerText = "No Face Detected.";
+                    } else {
+                         console.error('Server error:', data.error);
+                         emotionOutput.innerText = "Error during detection.";
+                    }
+                })
+                .catch(error => {
+                    console.error('Error sending frame:', error);
+                });
+            }
+        }
+        
+        // --- Summary Display Functions ---
+        
+        function displaySummary(summary) {
+            const summaryList = document.getElementById('summary-list');
+            const summaryBox = document.getElementById('session-summary');
+            
+            summaryList.innerHTML = '';
+            
+            const summaryEntries = Object.entries(summary);
+
+            if (summaryEntries.length === 0) {
+                summaryList.innerHTML = '<li>No significant emotional activity detected during the session.</li>';
+            } else {
+                summaryEntries.forEach(([emotion, percentage]) => {
+                    const li = document.createElement('li');
+                    li.innerHTML = `<span>${emotion}</span> <span style="font-weight: bold; color: #fff;">${percentage}%</span>`;
+                    summaryList.appendChild(li);
+                });
+            }
+            
+            summaryBox.style.display = 'block';
+        }
+
+        function hideSummary() {
+            document.getElementById('session-summary').style.display = 'none';
+        }
+
+        document.addEventListener('DOMContentLoaded', () => {
+            setButtonState(false);
+        });
+    </script>
+</body>
+</html>

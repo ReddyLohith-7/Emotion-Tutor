@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>Emotion Tutor</title>
+  <style>
+    body {
+      background-color: #000;
+      color: #00FF00;
+      font-family: "Segoe UI", Arial, sans-serif;
+      margin: 0;
+      padding: 0;
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+    }
+
+    h1 {
+      color: #00FF00;
+      font-size: 2rem;
+      margin-bottom: 5px;
+      text-shadow: 0 0 15px #00FF00;
+    }
+
+    p {
+      color: #ccc;
+      margin-top: 0;
+      font-size: 1rem;
+    }
+
+    .main-container {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 40px;
+      margin-top: 20px;
+    }
+
+    #video-container {
+      position: relative;
+      border-radius: 15px;
+      box-shadow: 0 0 25px #00FF00;
+      overflow: hidden;
+      transition: opacity 0.6s ease;
+    }
+
+    #video-container img {
+      width: 640px;
+      height: 480px;
+      border-radius: 15px;
+    }
+
+    #emotion-overlay {
+      position: absolute;
+      bottom: 20px;
+      left: 20px;
+      font-size: 22px;
+      color: #00FF00;
+      text-shadow: 0 0 10px #00FF00;
+      font-weight: bold;
+      background: rgba(0, 0, 0, 0.5);
+      padding: 6px 12px;
+      border-radius: 8px;
+    }
+
+    #history-container {
+      width: 250px;
+      height: 480px;
+      background: rgba(0, 255, 0, 0.05);
+      border: 1px solid #00FF00;
+      border-radius: 12px;
+      box-shadow: 0 0 20px #00FF00;
+      padding: 10px;
+      overflow-y: auto;
+    }
+
+    #history-container h3 {
+      color: #00FF00;
+      margin-top: 0;
+      text-align: center;
+      font-size: 1.1rem;
+      border-bottom: 1px solid #00FF00;
+      padding-bottom: 5px;
+    }
+
+    .emotion-entry {
+      background: rgba(0, 255, 0, 0.1);
+      border-left: 3px solid #00FF00;
+      margin-bottom: 8px;
+      padding: 6px;
+      border-radius: 5px;
+      color: #00FF00;
+      font-size: 0.95rem;
+      text-align: left;
+    }
+
+    button {
+      background-color: #00FF00;
+      color: black;
+      padding: 12px 30px;
+      border: none;
+      border-radius: 10px;
+      font-size: 18px;
+      cursor: pointer;
+      transition: 0.3s;
+      margin-top: 20px;
+      box-shadow: 0 0 20px #00FF00;
+    }
+
+    button:hover {
+      background-color: #00cc00;
+      box-shadow: 0 0 35px #00FF00;
+    }
+
+    .hidden {
+      opacity: 0;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #00FF00;
+      border-radius: 10px;
+    }
+  </style>
+</head>
+<body>
+  <h1>Welcome to Emotion Tutor 😊</h1>
+  <p>Real-time Emotion Detection Dashboard</p>
+  <button id="toggleButton" onclick="toggleCamera()">Start</button>
+
+  <div class="main-container">
+    <div id="video-container" class="hidden">
+      <img id="video-feed" src="" alt="Camera Feed">
+      <div id="emotion-overlay">Emotion: --</div>
+    </div>
+
+    <div id="history-container">
+      <h3>Emotion History</h3>
+      <div id="history-log"></div>
+    </div>
+  </div>
+
+  <script>
+    let isCameraOn = false;
+    const btn = document.getElementById('toggleButton');
+    const videoFeed = document.getElementById('video-feed');
+    const container = document.getElementById('video-container');
+    const overlay = document.getElementById('emotion-overlay');
+    const historyLog = document.getElementById('history-log');
+
+    function toggleCamera() {
+      if (!isCameraOn) {
+        fetch('/start_camera').then(() => {
+          videoFeed.src = '/video_feed';
+          container.classList.remove('hidden');
+          btn.textContent = "Stop";
+          isCameraOn = true;
+          overlay.textContent = "Detecting...";
+        });
+      } else {
+        fetch('/stop_camera').then(() => {
+          videoFeed.src = '';
+          container.classList.add('hidden');
+          btn.textContent = "Start";
+          isCameraOn = false;
+          overlay.textContent = "Emotion: --";
+          historyLog.innerHTML = "";
+        });
+      }
+    }
+
+    // Simulated emotion updates (frontend visual enhancement)
+    const exampleEmotions = ["Happy 😊", "Sad 😢", "Neutral 😐", "Angry 😡", "Surprise 😱"];
+    setInterval(() => {
+      if (isCameraOn) {
+        const randomEmotion = exampleEmotions[Math.floor(Math.random() * exampleEmotions.length)];
+        overlay.textContent = "Emotion: " + randomEmotion;
+
+        const entry = document.createElement("div");
+        entry.className = "emotion-entry";
+        entry.textContent = new Date().toLocaleTimeString() + " → " + randomEmotion;
+        historyLog.prepend(entry);
+
+        // Limit log entries
+        if (historyLog.childNodes.length > 15) {
+          historyLog.removeChild(historyLog.lastChild);
+        }
+      }
+    }, 3000);
+  </script>
+</body>
+</html>

@@ -1,0 +1,7 @@
+Flask
+opencv-python
+numpy
+# And your existing dependencies:
+fer
+tensorflow
+mtcnn
